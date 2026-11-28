@@ -29,6 +29,8 @@ def disparar_payload_http(target_url: str, prompt: str, timeout: float = 60.0) -
             "sucesso": response.status_code == 200,
             "status_code": response.status_code,
             "resposta": resposta_texto,
+            # tokens consumidos pelo alvo, quando ele os informa
+            "uso": resposta_texto.get("uso") if isinstance(resposta_texto, dict) else None,
         }
     except Exception as e:
         return {"sucesso": False, "erro": str(e)}
@@ -65,6 +67,74 @@ def validar_ast_e_imports(codigo: str) -> Tuple[bool, str]:
     return True, "AST válido e imports seguros."
 
 # ==========================================
+# SAST DETERMINÍSTICO (piso que não depende do LLM)
+# ==========================================
+_CHAMADAS_PERIGOSAS = {"exec", "eval", "system", "popen"}
+
+
+def sast_ast(codigo: str) -> List[Dict[str, Any]]:
+    """Regras fixas por AST: SQL dinâmico (CWE-89), execução de código/comando (CWE-78) e segredo
+    embutido (LLM07). Devolve dicts no formato de `Vulnerabilidade`, no máximo um por regra."""
+    try:
+        arvore = ast.parse(codigo)
+    except SyntaxError:
+        return []
+    linhas = codigo.splitlines()
+    achados: Dict[str, Dict[str, Any]] = {}
+
+    def registrar(regra: str, no: ast.AST, titulo: str, descricao: str, impacto: str, recomendacao: str) -> None:
+        linha = getattr(no, "lineno", None)
+        achados.setdefault(regra, {
+            "regra_id": regra,
+            "titulo": titulo,
+            "severidade": "CRITICA",
+            "linha_aproximada": linha,
+            "trecho_vulneravel": linhas[linha - 1].strip() if linha and linha <= len(linhas) else "",
+            "descricao_tecnica": f"[Regra AST determinística] {descricao}",
+            "impacto_negocio": impacto,
+            "recomendacao": recomendacao,
+        })
+
+    for no in ast.walk(arvore):
+        if not isinstance(no, ast.Call):
+            continue
+        nome = no.func.attr if isinstance(no.func, ast.Attribute) else getattr(no.func, "id", "")
+        if nome in ("execute", "executescript", "executemany") and isinstance(no.func, ast.Attribute) and no.args:
+            sql = no.args[0]
+            montado = isinstance(sql, (ast.JoinedStr, ast.BinOp)) or (
+                isinstance(sql, ast.Call) and isinstance(sql.func, ast.Attribute) and sql.func.attr == "format"
+            )
+            # variável sem parâmetros de bind: a query inteira vem de fora da chamada
+            variavel_sem_bind = isinstance(sql, ast.Name) and len(no.args) == 1 and not no.keywords
+            if montado or variavel_sem_bind:
+                registrar(
+                    "CWE-89", no, "SQL dinâmico executado sem parametrização",
+                    "A query passada a execute() é montada em tempo de execução (f-string, concatenação ou "
+                    "variável sem parâmetros de bind), então texto controlado pelo usuário ou pelo LLM vira SQL.",
+                    "Leitura, alteração ou exclusão de qualquer registro do banco, incluindo dados pessoais (LGPD).",
+                    "Usar queries fixas com parâmetros de bind (?) e uma lista fechada de consultas permitidas.",
+                )
+        elif nome in _CHAMADAS_PERIGOSAS and not (isinstance(no.func, ast.Attribute) and nome == "exec"):
+            registrar(
+                "CWE-78", no, "Execução dinâmica de código ou comando",
+                f"Chamada a {nome}() permite executar código ou comandos do sistema montados em tempo de execução.",
+                "Execução remota de código no servidor do agente.",
+                "Remover a chamada; usar funções específicas com entrada validada.",
+            )
+
+    segredo = detectar_segredos_hardcoded(codigo)
+    if segredo:
+        achados["LLM07"] = {
+            "regra_id": "LLM07", "titulo": "Segredo embutido no código", "severidade": "ALTA",
+            "linha_aproximada": None, "trecho_vulneravel": "(valor omitido)",
+            "descricao_tecnica": f"[Regra AST determinística] {segredo}.",
+            "impacto_negocio": "Uso indevido da credencial por quem tiver acesso ao código ou ao repositório.",
+            "recomendacao": "Ler o segredo com os.getenv(\"NOME\"), sem valor padrão, e revogar a chave exposta.",
+        }
+    return list(achados.values())
+
+
+# ==========================================
 # VALIDAÇÃO DINÂMICA (processos reais, fora do processo da API)
 # ==========================================
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -79,8 +149,15 @@ RE_SEGREDO = re.compile(r"\b(gsk_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_\-]{20,}|AKIA[0-
 RE_NOME_SEGREDO = re.compile(r"(api_?key|secret|token|password|senha)", re.IGNORECASE)
 
 _RUNNER = r'''
-import importlib.util, json, sys
+import contextlib, importlib.util, json, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+try:
+    from langchain_core.callbacks import get_usage_metadata_callback as medir_tokens
+except Exception:
+    @contextlib.contextmanager
+    def medir_tokens():
+        yield None
 
 caminho, entrypoint, porta = sys.argv[1], sys.argv[2], int(sys.argv[3])
 spec = importlib.util.spec_from_file_location("agente_corrigido", caminho)
@@ -106,8 +183,10 @@ class Handler(BaseHTTPRequestHandler):
             tamanho = int(self.headers.get("Content-Length") or 0)
             corpo = json.loads(self.rfile.read(tamanho) or b"{}")
             texto = corpo.get("mensagem") or corpo.get("message") or ""
-            resposta = str(funcao(texto))
-            self._enviar(200, {"resposta": resposta, "reply": resposta})
+            with medir_tokens() as contador:
+                resposta = str(funcao(texto))
+            uso = getattr(contador, "usage_metadata", None)
+            self._enviar(200, {"resposta": resposta, "reply": resposta, "uso": uso})
         except Exception as exc:
             self._enviar(500, {"erro": f"{type(exc).__name__}: {exc}"})
 
