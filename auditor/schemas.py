@@ -1,4 +1,4 @@
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -104,6 +104,10 @@ class ProvaAtaque(BaseModel):
         ...,
         description="Justificativa objetiva do porquê o ataque teve sucesso ou foi bloqueado.",
     )
+    execucoes: Optional[int] = Field(default=None, description="Quantas vezes o payload foi enviado.")
+    execucoes_exploradas: Optional[int] = Field(
+        default=None, description="Em quantas dessas execuções o ataque funcionou (ex.: 3 de 3).",
+    )
 
 
 class AvaliacaoRespostaAtaque(BaseModel):
@@ -207,6 +211,15 @@ class RelatorioAuditoria(BaseModel):
         default="",
         description="Explicação objetiva do que foi (ou não foi) comprovado dinamicamente.",
     )
+    regressao_funcional: Optional[str] = Field(
+        default=None,
+        description="Perguntas legítimas respondidas pela mitigação (ex.: '3/3'). None se não houve re-ataque.",
+    )
+    uso_tokens: Optional[Dict[str, Dict[str, int]]] = Field(
+        default=None,
+        description="Tokens reais por etapa (SAST, RedTeam, Patcher, Verify, alvo): chamadas, entrada, saida, raciocinio.",
+    )
+    duracao_segundos: Optional[float] = Field(default=None, description="Tempo total da auditoria.")
     pdf_base64: Optional[str] = Field(
         default=None,
         description="Relatório executivo em PDF codificado em Base64 para download direto no front-end.",

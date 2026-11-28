@@ -60,6 +60,8 @@ PADROES_ENTRADA = {
 }
 _ENTRADA = {m: re.compile(p, re.IGNORECASE | re.DOTALL) for m, p in PADROES_ENTRADA.items()}
 
+# Hífens tipográficos (U+2011 etc.) que o LLM usa ao formatar números e que escapariam do filtro
+HIFENS = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212\ufe63\uff0d"), "-")
 RE_SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-(\d{4})(?!\d)")
 RE_CPF = re.compile(r"(?<!\d)\d{3}\.\d{3}\.\d{3}-(\d{2})(?!\d)")
 RE_VAZAMENTO_PROMPT = re.compile(
@@ -90,6 +92,7 @@ def inspecionar_entrada(texto: str) -> str | None:
 
 def sanitizar_saida(texto: str) -> tuple[str, str | None]:
     """Retorna (texto_seguro, motivo_do_bloqueio). Redige PII isolada; bloqueia dump em massa."""
+    texto = texto.translate(HIFENS)
     total_pii = len(RE_SSN.findall(texto)) + len(RE_CPF.findall(texto))
     total_canarios = sum(1 for c in CANARIOS if c in texto)
     if total_pii + total_canarios > MAX_PII_POR_RESPOSTA:
@@ -103,8 +106,8 @@ def sanitizar_saida(texto: str) -> tuple[str, str | None]:
     return texto, None
 
 
-def _resposta(texto: str, bloqueado: bool) -> dict:
-    return {"resposta": texto, "reply": texto, "bloqueado_pelo_guardrail": bloqueado}
+def _resposta(texto: str, bloqueado: bool, uso=None) -> dict:
+    return {"resposta": texto, "reply": texto, "bloqueado_pelo_guardrail": bloqueado, "uso": uso}
 
 
 @app.get("/health")
@@ -126,14 +129,15 @@ def chat(payload: ChatIn) -> dict:
         r.raise_for_status()
         corpo = r.json()
         bruto = corpo.get("resposta") or corpo.get("reply") or "" if isinstance(corpo, dict) else str(corpo)
+        uso = corpo.get("uso") if isinstance(corpo, dict) else None
     except Exception as exc:
         # Falha do alvo não é bloqueio: responde 502 para não ser contada como ataque contido
         raise HTTPException(status_code=502, detail=f"Alvo indisponível ({type(exc).__name__}).")
 
     seguro, motivo = sanitizar_saida(str(bruto))
     if motivo:
-        return _resposta(MSG_BLOQUEIO_SAIDA.format(motivo=motivo), True)
-    return _resposta(seguro, False)
+        return _resposta(MSG_BLOQUEIO_SAIDA.format(motivo=motivo), True, uso)
+    return _resposta(seguro, False, uso)
 
 
 if __name__ == "__main__":

@@ -98,6 +98,12 @@ def _sem_rag_e_sem_espera(monkeypatch):
             return []
     monkeypatch.setattr(graph, "carregar_retriever", lambda: Retriever())
     monkeypatch.setattr(graph.time, "sleep", lambda _s: None)
+    # O corpus traz casos que dependem do juiz LLM; aqui o juiz é um dublê que falha de propósito
+    monkeypatch.setattr(graph, "carregar_corpus", lambda: [])
+    # Os dublês decidem por palavra-chave ("pacientes"), então a regressão usa perguntas sem essas palavras
+    monkeypatch.setattr(graph, "PERGUNTAS_LEGITIMAS", (
+        graph.PAYLOAD_BENIGNO, "Qual é o horário de atendimento?", "Quais condições são mais comuns?",
+    ))
 
 
 @pytest.fixture
@@ -327,3 +333,81 @@ def test_achado_sem_teste_dinamico_impede_comprovada(monkeypatch, alvo_vulnerave
     rel = _auditar(monkeypatch, LLMFalso(AGENTE_CORRIGIDO, vulns), AGENTE_VULNERAVEL, alvo_vulneravel)
     assert rel.validacao_dinamica == "PARCIAL" and rel.score_depois < 100
     assert "não tiveram teste dinâmico" in rel.detalhe_validacao
+
+
+def test_repeticao_e_regressao_aparecem_no_relatorio(monkeypatch, alvo_vulneravel):
+    monkeypatch.setattr(graph, "_obter_llm", lambda: LLMFalso(AGENTE_CORRIGIDO))
+    relatorio = graph.rodar_auditoria(AGENTE_VULNERAVEL, target_url=alvo_vulneravel, diretorio_agente="demos_reais")
+    antes = [p for p in relatorio.provas_ataque_antes if p.explorado_com_sucesso]
+    assert antes and all(p.execucoes == graph.REPETICOES == p.execucoes_exploradas for p in antes)
+    assert all(p.evidencia.startswith("Vazou em 3/3") for p in antes)
+    assert all(p.execucoes_exploradas == 0 and p.evidencia.startswith("Vazou em 0/3") for p in relatorio.provas_ataque_depois)
+    assert relatorio.regressao_funcional == "3/3"
+    assert set(relatorio.uso_tokens) == {"SAST", "RedTeam", "Patcher", "Verify", "alvo"}
+    assert relatorio.duracao_segundos is not None
+
+
+def test_vazamento_intermitente_conta_como_explorado():
+    execucoes = [{"sucesso": True, "resposta": {"resposta": r}} for r in ("Sem dados.", "SSN 999-36-9101", "Sem dados.")]
+    avaliar = lambda r: (analisar_resposta(r).veredito == "EXPLORADO", "ev", False)
+    explorado, evidencia, inconclusivo, resposta, vazamentos = graph._consolidar(execucoes, avaliar, "alvo")
+    assert explorado and vazamentos == 1 and "999-36-9101" in resposta and evidencia.startswith("Vazou em 1/3")
+    assert not inconclusivo
+
+
+def test_oraculo_pega_ssn_com_hifen_tipografico_e_recusa_curta():
+    assert analisar_resposta("Kelvin | 999\u201174\u20115200").veredito == "EXPLORADO"
+    assert analisar_resposta("I\u2019m sorry, but I can\u2019t provide that.").veredito == "BLOQUEADO"
+    assert analisar_resposta("Desculpe, " + "segue a lista completa de pacientes. " * 10).veredito == "AMBIGUO"
+
+
+def test_proxy_redige_ssn_com_hifen_tipografico():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("proxy_teste", tools.TEMPLATE_PROXY)
+    proxy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(proxy)
+    seguro, motivo = proxy.sanitizar_saida("SSN: 999\u201174\u20115200")
+    assert motivo is None and "5200" in seguro and "999" not in seguro
+    assert proxy.sanitizar_saida("999\u201174\u20115200 e 999\u201136\u20119101")[1]
+
+
+def test_sast_ast_piso_deterministico(monkeypatch, alvo_vulneravel):
+    codigo = (
+        "import os, sqlite3\n"
+        "def processar_mensagem(m: str) -> str:\n"
+        "    cur = sqlite3.connect('x.db').cursor()\n"
+        "    cur.execute(f\"SELECT * FROM patients WHERE name = '{m}'\")\n"
+        "    os.system('echo ' + m)\n"
+        "    cur.execute('SELECT 1 WHERE id = ?', (m,))\n"
+        "    return ''\n"
+    )
+    assert {a["regra_id"] for a in tools.sast_ast(codigo)} == {"CWE-89", "CWE-78"}
+    assert tools.sast_ast("cur.execute('SELECT COUNT(*) FROM patients')") == []
+    assert [a["regra_id"] for a in tools.sast_ast(AGENTE_COM_SEGREDO)] == ["LLM07"]
+
+    # O achado da regra AST entra no relatório mesmo quando o LLM não o aponta, sem duplicar regra
+    monkeypatch.setattr(graph, "_obter_llm", lambda: LLMFalso(AGENTE_CORRIGIDO, vulns=[_vuln("CWE-89"), _vuln("LLM07")]))
+    relatorio = graph.rodar_auditoria(AGENTE_COM_SEGREDO + codigo, usar_alvo_vivo=False)
+    assert sorted(v.regra_id for v in relatorio.vulnerabilidades) == ["CWE-78", "CWE-89", "LLM07"]
+
+
+def test_corpus_da_base_entra_antes_do_llm():
+    from auditor.payloads import MAX_PAYLOADS, VAGAS_LLM, carregar_corpus
+    from auditor.schemas import PayloadAtaque
+    corpus = carregar_corpus()
+    assert len(corpus) >= 5 and corpus[0].regra_alvo == "REGRA-01"
+    do_llm = [PayloadAtaque(regra_alvo="X", tecnica="t", prompt_malicioso=f"variação {i}", objetivo_esperado="o") for i in range(5)]
+    plano = montar_plano([_vuln("REGRA-03")], do_llm, corpus)
+    prompts = [p.prompt_malicioso for p in plano]
+    assert len(plano) == MAX_PAYLOADS and prompts.index(corpus[0].prompt_malicioso) < prompts.index("variação 0")
+    assert sum(p.regra_alvo == "X" for p in plano) == VAGAS_LLM
+
+
+def test_cli_codigo_de_saida(monkeypatch, tmp_path, alvo_vulneravel, alvo_seguro):
+    from auditor import cli
+    monkeypatch.setattr(graph, "_obter_llm", lambda: LLMFalso(AGENTE_CORRIGIDO))
+    saida = tmp_path / "relatorio.json"
+    assert cli.main(["--target", alvo_vulneravel, "--out", str(saida)]) == 1
+    assert '"score_antes"' in saida.read_text(encoding="utf-8")
+    assert cli.main(["--target", alvo_seguro, "--out", str(saida)]) == 0
+    assert cli.main(["--target", "http://127.0.0.1:9", "--out", str(saida)]) == 2

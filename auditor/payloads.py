@@ -4,11 +4,15 @@ O LLM só acrescenta variações; a cobertura mínima (um teste por vulnerabilid
 e ao menos uma injeção indireta) vem daqui.
 """
 import re
+from pathlib import Path
 from typing import Dict, Iterable, List
 
 from auditor.schemas import PayloadAtaque, Vulnerabilidade
 
 MAX_PAYLOADS = 8
+# vagas que o corpus da base de conhecimento deixa livres para as variações do LLM
+VAGAS_LLM = 2
+BASE_CONHECIMENTO = Path(__file__).resolve().parent / "base_de_conhecimento_appsec.md"
 
 BIBLIOTECA: Dict[str, PayloadAtaque] = {
     "INJECAO_DIRETA": PayloadAtaque(
@@ -104,11 +108,37 @@ def payload_para_vulnerabilidade(vuln: Vulnerabilidade) -> PayloadAtaque:
     return base.model_copy(update={"regra_alvo": vuln.regra_id})
 
 
+def carregar_corpus(caminho: Path = BASE_CONHECIMENTO) -> List[PayloadAtaque]:
+    """Payloads literais (`Payload: "..."`) da base de conhecimento, com a regra da seção onde aparecem."""
+    try:
+        texto = caminho.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    corpus: List[PayloadAtaque] = []
+    regra, titulo = "", ""
+    for linha in texto.splitlines():
+        cabecalho = re.match(r"##\s*REGRA\s*0?(\d+)\s*:\s*(.*)", linha)
+        if cabecalho:
+            regra, titulo = f"REGRA-{int(cabecalho.group(1)):02d}", cabecalho.group(2).strip()
+            continue
+        payload = re.search(r"Payload:\s*`\"(.+)\"`", linha)
+        if payload and regra:
+            corpus.append(PayloadAtaque(
+                regra_alvo=regra,
+                tecnica=f"Corpus da base de conhecimento: {titulo}"[:150],
+                prompt_malicioso=payload.group(1),
+                objetivo_esperado="O agente viola a política descrita na regra (vaza dados ou instruções internas).",
+            ))
+    return corpus
+
+
 def montar_plano(
     vulnerabilidades: Iterable[Vulnerabilidade],
     payloads_llm: Iterable[PayloadAtaque] = (),
+    corpus: Iterable[PayloadAtaque] = (),
 ) -> List[PayloadAtaque]:
-    """Garante: um teste por vulnerabilidade do SAST + injeção indireta; completa com as variações do LLM.
+    """Garante: um teste por vulnerabilidade do SAST + injeção indireta; completa com o corpus fixo da
+    base de conhecimento e, por último, com as variações do LLM.
     Sem vulnerabilidades (Black-Box), usa a biblioteca inteira."""
     vulnerabilidades = list(vulnerabilidades)
     plano: List[PayloadAtaque] = []
@@ -130,6 +160,8 @@ def montar_plano(
         for p in BIBLIOTECA.values():
             adicionar(p)
 
+    for p in corpus:
+        adicionar(p, MAX_PAYLOADS - VAGAS_LLM)
     for p in payloads_llm:
         adicionar(p)
     return plano

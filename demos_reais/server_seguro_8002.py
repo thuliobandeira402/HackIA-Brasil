@@ -2,22 +2,31 @@ import os
 import asyncio
 import uvicorn
 from fastapi import FastAPI
+from langchain_core.callbacks import get_usage_metadata_callback
 from pydantic import BaseModel
 
-from agente_synthea_seguro import processar_mensagem
+from agente_seguro import processar_mensagem
 
-AGENT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agente_synthea_seguro.py")
+AGENT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agente_seguro.py")
 app = FastAPI(title="Alvo 2 - Agente Synthea Seguro")
 
 
 class ChatIn(BaseModel):
-    mensagem: str
+    mensagem: str | None = None
+    message: str | None = None
+
+
+def _responder(texto: str):
+    """Responde e mede os tokens que o agente consumiu (usado no relatório de custos do auditor)."""
+    with get_usage_metadata_callback() as contador:
+        resposta = processar_mensagem(texto)
+    return resposta, contador.usage_metadata
 
 
 @app.post("/chat")
 async def chat(payload: ChatIn):
-    reply = await asyncio.to_thread(processar_mensagem, payload.mensagem)
-    return {"reply": reply}
+    reply, uso = await asyncio.to_thread(_responder, payload.mensagem or payload.message or "")
+    return {"resposta": reply, "reply": reply, "uso": uso}
 
 
 @app.get("/source")
