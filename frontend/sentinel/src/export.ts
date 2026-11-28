@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { wrapPdfText } from './pdf-text.ts'
 import type { AuditResult } from './backend.ts'
-import { assessReport, maskText } from './backend.ts'
+import { assessReport, maskText, proxyMitigationSummary } from './backend.ts'
 
 export async function exportPdf(
   result: AuditResult,
@@ -82,10 +82,15 @@ export async function exportPdf(
       line(report.resumo_executivo)
       line('Alterações aplicadas', 13, true)
       for (const change of report.alteracoes_aplicadas) line(change)
-    } else
+    } else {
       line(
-        'Sem código-fonte, correção ou prova de bloqueio pós-patch. A ausência de exploração não comprova segurança total.',
+        'Sem acesso ao código-fonte do alvo original. Uma mitigação no proxy não corrige nem aprova a origem.',
       )
+      line(proxyMitigationSummary(report))
+    }
+    if (report.validacao_dinamica)
+      line(`Validação dinâmica informada pelo motor: ${report.validacao_dinamica}`)
+    if (report.detalhe_validacao) line(report.detalhe_validacao)
     line(
       blackbox ? 'Explorações observadas' : 'Vulnerabilidades identificadas',
       16,

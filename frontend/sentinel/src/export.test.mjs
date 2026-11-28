@@ -4,7 +4,7 @@ import { inflateSync } from 'node:zlib'
 import { PDFDocument } from 'pdf-lib'
 import { exportPdf } from './export.ts'
 import { toAuditResult } from './backend.ts'
-import { auditReport, attackProof } from './backend-fixtures.mjs'
+import { auditReport, attackProof, proxyReport } from './backend-fixtures.mjs'
 
 function content(bytes) {
   return [
@@ -56,6 +56,20 @@ test('local Black-Box PDF is masked and inconclusive without scores or a safe ve
   )
   assert.ok(!text.includes(hex('100/100')))
   assert.ok(!text.includes(hex('paciente@exemplo.xn--p1ai')))
+  assert.ok(!text.includes(hex('Score informado pelo backend (depois)')))
+})
+test('local Black-Box PDF acknowledges proxy mitigation while retaining a failed original-target gate', async () => {
+  const result = toAuditResult(proxyReport({
+    detalhe_validacao: 'Dados: 123.456.789-09 paciente@example.test',
+  }), 'blackbox')
+  const bytes = await exportPdf(result, false, 'http://127.0.0.1:8001')
+  const text = content(bytes)
+  assert.ok(text.includes(hex('Bloqueio no proxy comprovado')))
+  assert.ok(text.includes(hex('Gate: reprovado')))
+  assert.ok(text.includes(hex('COMPROVADA')))
+  assert.ok(text.includes(hex('[CPF MASCARADO]')))
+  assert.ok(!text.includes(hex('paciente@example.test')))
+  assert.ok(!text.includes(hex('Sem código-fonte, correção ou prova')))
   assert.ok(!text.includes(hex('Score informado pelo backend (depois)')))
 })
 test('local White-Box PDF shares pending gate and invalid-AST failure rules with the UI', async () => {

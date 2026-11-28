@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { assessReport } from './backend'
+import { assessReport, proxyMitigationSummary } from './backend'
 import type { AuditType, RelatorioAuditoria } from './backend'
 
 export function BackendEvidence({
@@ -17,12 +17,12 @@ export function BackendEvidence({
   const proofs = [
     ...report.provas_ataque_antes.map((proof, index) => ({
       proof,
-      phase: 'Antes',
+      phase: blackbox ? 'Antes · alvo original' : 'Antes',
       id: `before-${index}`,
     })),
     ...report.provas_ataque_depois.map((proof, index) => ({
       proof,
-      phase: 'Depois',
+      phase: blackbox ? 'Depois · mitigação' : 'Depois',
       id: `after-${index}`,
     })),
   ]
@@ -49,8 +49,8 @@ export function BackendEvidence({
         )}
         {blackbox && (
           <p>
-            Black-Box testa apenas o comportamento exposto. Não há correção de
-            código nem comprovação de bloqueio pós-patch.
+            Black-Box avalia o comportamento do alvo original, sem acesso ao
+            código-fonte. Uma mitigação no proxy não corrige nem aprova a origem.
           </p>
         )}
       </div>
@@ -67,6 +67,18 @@ export function BackendEvidence({
           Texto do backend; o veredito e o gate acima seguem as provas
           recebidas, não apenas o status ou o score informado.
         </p>
+        {blackbox && (
+          <>
+            <h3>Mitigação no proxy</h3>
+            <p>{proxyMitigationSummary(report)}</p>
+          </>
+        )}
+        {report.validacao_dinamica && (
+          <p>
+            Validação dinâmica informada pelo motor: {report.validacao_dinamica}
+          </p>
+        )}
+        {report.detalhe_validacao && <p>{report.detalhe_validacao}</p>}
         {!blackbox && (
           <>
             <h3>Alterações aplicadas</h3>
@@ -119,7 +131,7 @@ export function BackendEvidence({
               key={id}
             >
               <h4>
-                {blackbox ? 'Prova' : phase} · {proof.regra_alvo}
+                {phase} · {proof.regra_alvo}
               </h4>
               <span className="proof-outcome">
                 {proof.explorado_com_sucesso ? 'Explorada' : 'Não explorada'}

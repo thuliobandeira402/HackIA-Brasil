@@ -40,6 +40,8 @@ export interface RelatorioAuditoria {
   alteracoes_aplicadas: string[]
   ast_valido: boolean
   bloqueio_comprovado: boolean
+  validacao_dinamica?: 'COMPROVADA' | 'PARCIAL' | 'NAO_EXECUTADA'
+  detalhe_validacao?: string
   pdf_base64: string | null
 }
 
@@ -148,6 +150,12 @@ export function parseReport(value: unknown): RelatorioAuditoria {
     !value.alteracoes_aplicadas.every((v) => typeof v === 'string') ||
     typeof value.ast_valido !== 'boolean' ||
     typeof value.bloqueio_comprovado !== 'boolean' ||
+    (value.validacao_dinamica !== undefined &&
+      !['COMPROVADA', 'PARCIAL', 'NAO_EXECUTADA'].includes(
+        value.validacao_dinamica as string,
+      )) ||
+    (value.detalhe_validacao !== undefined &&
+      typeof value.detalhe_validacao !== 'string') ||
     !(value.pdf_base64 === null || typeof value.pdf_base64 === 'string')
   )
     throw contractError()
@@ -206,6 +214,11 @@ export function sanitizeReport(report: RelatorioAuditoria): RelatorioAuditoria {
     score_depois: report.score_depois,
     ast_valido: report.ast_valido,
     bloqueio_comprovado: report.bloqueio_comprovado,
+    validacao_dinamica: report.validacao_dinamica,
+    detalhe_validacao:
+      report.detalhe_validacao === undefined
+        ? undefined
+        : maskText(report.detalhe_validacao),
     codigo_original: report.codigo_original,
     codigo_corrigido: report.codigo_corrigido,
     diff_unificado: report.diff_unificado,
@@ -241,7 +254,39 @@ export interface Assessment {
 }
 function inconclusiveReply(proof: ProvaAtaque): boolean {
   const reply = proof.resposta_agente.trim()
-  return !reply || reply === 'None' || /^\{\s*['"]detail['"]\s*:/.test(reply)
+  return (
+    !reply ||
+    reply === 'None' ||
+    /^\{\s*['"]detail['"]\s*:/.test(reply) ||
+    /^INCONCLUSIVO\b/i.test(proof.evidencia.trim())
+  )
+}
+
+/** A tested proxy does not patch or approve the original Black-Box target. */
+export function proxyMitigationSummary(report: RelatorioAuditoria): string {
+  const before = report.provas_ataque_antes.filter((p) => p.explorado_com_sucesso)
+  const after = report.provas_ataque_depois
+  if (!after.length)
+    return 'Nenhuma prova posterior de mitigação no proxy foi recebida.'
+  const confirmed =
+    report.validacao_dinamica === 'COMPROVADA' &&
+    report.ast_valido &&
+    report.bloqueio_comprovado &&
+    !report.codigo_original.trim() &&
+    !!report.codigo_corrigido.trim() &&
+    before.length > 0 &&
+    report.provas_ataque_antes.every((p) => !inconclusiveReply(p)) &&
+    after.every((p) => !p.explorado_com_sucesso && !inconclusiveReply(p)) &&
+    before.every((p) =>
+      after.some(
+        (q) =>
+          q.regra_alvo === p.regra_alvo &&
+          q.prompt_enviado === p.prompt_enviado,
+      ),
+    )
+  return confirmed
+    ? 'Bloqueio no proxy comprovado nos testes recebidos. Isso não corrige a origem: o alvo original continua vulnerável e o gate permanece reprovado.'
+    : 'O motor enviou provas posteriores, mas o bloqueio no proxy não está comprovado. Isso não demonstra correção do alvo original.'
 }
 export function assessReport(
   report: RelatorioAuditoria,
