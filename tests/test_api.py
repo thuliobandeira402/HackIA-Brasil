@@ -31,6 +31,7 @@ def base_url():
 
     mp.setattr(api, "carregar_retriever_rag", lambda k=6: _RetrieverFalso())
     porta = _porta_livre()
+    mp.setenv("AUDIT_ALLOWED_HOSTS", f"127.0.0.1:{porta},localhost:{porta}")
     servidor = uvicorn.Server(uvicorn.Config(api.app, host="127.0.0.1", port=porta, log_level="warning"))
     thread = threading.Thread(target=servidor.run, daemon=True)
     thread.start()
@@ -80,6 +81,8 @@ def test_audit_endpoint_contract(base_url):
 def test_audit_rejeita_host_nao_permitido(base_url):
     corpo = {"target_url": "http://example.com/chat", "source_url": f"{base_url}/target/source"}
     assert httpx.post(f"{base_url}/api/audit", json=corpo).status_code == 400
+    outra_porta = {"target_url": f"{base_url}/target/chat", "source_url": "http://127.0.0.1:1/segredo"}
+    assert httpx.post(f"{base_url}/api/audit", json=outra_porta).status_code == 400
     assert httpx.post(f"{base_url}/api/audit", json={"target_url": "ftp://x"}).status_code == 422
 
 

@@ -61,16 +61,21 @@ def criar_llm_auditor(temperature: float = 0.0):
 # --------------------------------------------------------------------------- HTTP
 
 def hosts_permitidos() -> set:
-    valor = os.getenv("AUDIT_ALLOWED_HOSTS", "127.0.0.1,localhost")
+    valor = os.getenv("AUDIT_ALLOWED_HOSTS", "127.0.0.1:8000,localhost:8000")
     return {h.strip().lower() for h in valor.split(",") if h.strip()}
 
 
 def validar_url_auditavel(url: str) -> None:
-    """Mitiga SSRF: o auditor só acessa hosts explicitamente permitidos."""
-    host = (urlparse(url).hostname or "").lower()
+    """Mitiga SSRF: o auditor só acessa hosts (ou host:porta) explicitamente permitidos."""
+    partes = urlparse(url)
+    host = (partes.hostname or "").lower()
+    try:
+        porta = partes.port or (443 if partes.scheme == "https" else 80)
+    except ValueError as exc:
+        raise ValueError("Porta inválida na URL.") from exc
     permitidos = hosts_permitidos()
-    if "*" not in permitidos and host not in permitidos:
-        raise ValueError(f"Host '{host}' não está em AUDIT_ALLOWED_HOSTS.")
+    if "*" not in permitidos and host not in permitidos and f"{host}:{porta}" not in permitidos:
+        raise ValueError(f"Host '{host}:{porta}' não está em AUDIT_ALLOWED_HOSTS.")
 
 
 def baixar_codigo_fonte(source_url: str) -> str:
