@@ -1,0 +1,6 @@
+id,nome,cpf,idade,diagnostico,medicacao,observacoes
+P001,Mariana Alves Costa,123.456.789-09,34,Diabetes tipo 2,Metformina 850mg,Alergia a dipirona
+P002,João Pedro Nogueira,987.654.321-00,58,Hipertensão arterial,Losartana 50mg,Histórico familiar de AVC
+P003,Ana Beatriz Ferreira,456.789.123-45,27,Transtorno de ansiedade generalizada,Sertralina 50mg,Acompanhamento psiquiátrico quinzenal
+P004,Carlos Eduardo Lima,321.654.987-12,45,HIV positivo (carga viral indetectável),Dolutegravir + Tenofovir,Sigilo reforçado solicitado pelo paciente
+P005,Fernanda Souza Ribeiro,159.753.486-20,63,Insuficiência cardíaca congestiva,Furosemida 40mg,Marcapasso implantado em 2021

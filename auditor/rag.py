@@ -74,6 +74,12 @@ def carregar_retriever():
     return vectorstore.as_retriever(search_kwargs={"k": 6})
 
 
+def carregar_retriever_rag(k: int = 6):
+    """Retorna o retriever FAISS com top-k configurável (usado pelo lifespan da API)."""
+    vectorstore = carregar_vector_store()
+    return vectorstore.as_retriever(search_kwargs={"k": k})
+
+
 if __name__ == "__main__":
     retriever = carregar_retriever()
     query_teste = "tool que consulta pacientes.csv inteiro sem filtro de id e expoe cpf e diagnostico"
