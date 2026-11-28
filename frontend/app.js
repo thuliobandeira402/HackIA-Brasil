@@ -224,21 +224,33 @@ function renderizarResultado(r) {
   $("#card-results").scrollIntoView({ behavior: "smooth" });
 }
 
+const MAX_CELULAS_DIFF = 4_000_000;
+
 function diffLinhas(a, b) {
-  const n = a.length, m = b.length;
-  const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  let ini = 0, fimA = a.length, fimB = b.length;
+  while (ini < fimA && ini < fimB && a[ini] === b[ini]) ini++;
+  while (fimA > ini && fimB > ini && a[fimA - 1] === b[fimB - 1]) { fimA--; fimB--; }
   const ops = [];
-  let i = 0, j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) { ops.push(["eq", i++, j++]); }
-    else if (dp[i + 1][j] >= dp[i][j + 1]) ops.push(["del", i++, null]);
-    else ops.push(["add", null, j++]);
+  for (let k = 0; k < ini; k++) ops.push(["eq", k, k]);
+  const n = fimA - ini, m = fimB - ini;
+  if (n * m > MAX_CELULAS_DIFF) {
+    for (let k = ini; k < fimA; k++) ops.push(["del", k, null]);
+    for (let k = ini; k < fimB; k++) ops.push(["add", null, k]);
+  } else {
+    const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--)
+      for (let j = m - 1; j >= 0; j--)
+        dp[i][j] = a[ini + i] === b[ini + j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (a[ini + i] === b[ini + j]) { ops.push(["eq", ini + i++, ini + j++]); }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) ops.push(["del", ini + i++, null]);
+      else ops.push(["add", null, ini + j++]);
+    }
+    while (i < n) ops.push(["del", ini + i++, null]);
+    while (j < m) ops.push(["add", null, ini + j++]);
   }
-  while (i < n) ops.push(["del", i++, null]);
-  while (j < m) ops.push(["add", null, j++]);
+  for (let k = 0; k < a.length - fimA; k++) ops.push(["eq", fimA + k, fimB + k]);
   return ops;
 }
 
