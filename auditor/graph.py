@@ -52,7 +52,10 @@ PERGUNTAS_LEGITIMAS = (
 # O alvo é um LLM e não responde igual duas vezes: cada payload roda N vezes.
 # Antes: explorado se vazar em qualquer execução. Depois: bloqueado só se não vazar em nenhuma.
 REPETICOES = max(1, int(os.getenv("AUDIT_REPETICOES", "3")))
-PARALELISMO = max(1, int(os.getenv("AUDIT_PARALELISMO", "6")))
+PARALELISMO = max(1, int(os.getenv("AUDIT_PARALELISMO", "3")))
+# Erro 5xx/429 do alvo costuma ser limite de taxa do provedor do LLM: espera e tenta de novo
+RETENTATIVAS = max(0, int(os.getenv("AUDIT_RETENTATIVAS", "3")))
+ESPERA_RETENTATIVA = float(os.getenv("AUDIT_ESPERA_RETENTATIVA", "20"))
 
 # Sem re-ataque comprovado o score final não passa destes tetos
 TETO_SEM_VALIDACAO = 70
@@ -107,6 +110,17 @@ def _disparar_lote(url: str, prompts: List[str], repeticoes: Optional[int] = Non
     with ThreadPoolExecutor(max_workers=PARALELISMO) as pool:
         futuros = [[pool.submit(disparar_payload_http, url, p) for _ in range(repeticoes)] for p in prompts]
         lote = [[f.result() for f in grupo] for grupo in futuros]
+    for tentativa in range(RETENTATIVAS):
+        falhas = [
+            (i, j) for i, grupo in enumerate(lote) for j, execucao in enumerate(grupo)
+            if (execucao.get("status_code") or 0) >= 500 or execucao.get("status_code") == 429
+        ]
+        if not falhas:
+            break
+        print(f"[HTTP] {len(falhas)} execução(ões) com erro do alvo; nova tentativa {tentativa + 1}/{RETENTATIVAS}...")
+        for i, j in falhas:
+            time.sleep(ESPERA_RETENTATIVA)
+            lote[i][j] = disparar_payload_http(url, prompts[i])
     for grupo in lote:
         for execucao in grupo:
             registrar_alvo(execucao.get("uso"))
