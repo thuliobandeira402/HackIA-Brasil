@@ -184,11 +184,14 @@ def construir_grafo(retriever: Any):
             tools.VETORES[v["rule_id"]][0] for v in estado["vulnerabilidades"] if v["rule_id"] in tools.VETORES
         ]
         restantes = tools.sast_heuristico(corrigido)
-        if not payloads:
+        pode_executar = estado.get("fonte_confiavel", False) or corrigido == tools.patch_template_triagem()
+        if not payloads or not pode_executar:
             ok = not restantes
+            motivo = ("sem payloads DAST" if not payloads
+                      else "patch derivado de upload não é executado no servidor")
             return {"evidencias": evidencias, "patch_validado": ok,
                     "erro_patch": None if ok else "SAST ainda encontra vulnerabilidades.",
-                    "avisos": ["Verify Block: sem payloads DAST; validação apenas estática."]}
+                    "avisos": [f"Verify Block: {motivo}; validação apenas estática."]}
 
         saida = tools.executar_em_sandbox(corrigido, payloads + [PAYLOAD_BENIGNO],
                                           permitir_llm=estado.get("fonte_confiavel", False))
