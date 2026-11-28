@@ -1,100 +1,85 @@
 # Autonomous AppSec Agent for AI
 
-> **Plataforma autônoma de AppSec e DevSecOps para sistemas agênticos:** audita código Python, executa ataques dinâmicos via HTTP, aplica autocorreção validada por AST, comprova o bloqueio pós-patch e atua como *gate* de segurança em Pull Requests.
+> **Plataforma autônoma de AppSec e DevSecOps para sistemas agênticos:** audita código Python com suporte a RAG especializado, executa ataques dinâmicos via HTTP, aplica autocorreção validada por AST, comprova o bloqueio pós-patch, gera relatório executivo em PDF e atua como *gate* automático em Pull Requests.
 
 ---
 
 ## O que é o Projeto
 
-O **Autonomous AppSec Agent for AI** é um agente de segurança ofensiva e defensiva construído para proteger aplicações baseadas em LLMs e agentes autônomos. Em vez de depender apenas de regras estáticas genéricas, a plataforma combina **análise de código-fonte Python**, **Red Teaming dinâmico contra endpoints ativos** e **remediação automatizada com validação sintática via AST (Abstract Syntax Tree)**.
+O **Autonomous AppSec Agent for AI** é uma plataforma de segurança ofensiva e defensiva construída para proteger aplicações baseadas em LLMs e agentes autônomos. Em vez de depender apenas de regras estáticas genéricas, o sistema orquestra um grafo agêntico (`auditor/graph.py`) que combina **análise de código-fonte Python**, **base de conhecimento AppSec com RAG/FAISS**, **Red Teaming dinâmico contra endpoints ativos** e **remediação automatizada com validação sintática via AST (Abstract Syntax Tree)**.
 
-O sistema cobre as principais classes de risco do **OWASP Top 10 for LLM Applications** e requisitos de privacidade:
-* **Prompt Injection (Direto e Indireto):** Manipulação de instruções do sistema e sequestro de fluxo do agente.
-* **Excessive Agency:** Execução não autorizada de funções críticas, deleção de registros ou chamadas de API sem validação de escopo.
-* **Vazamento de Dados Sensíveis e LGPD:** Exposição de PII (CPF, e-mails, credenciais, tokens) nas respostas ou logs do agente.
-* **Falhas em Ferramentas (Tools) Python:** Execução insegura de parâmetros passados pelo LLM para funções Python (como injeção de comandos, *path traversal* e *SSRF*).
+Para demonstrar o impacto em um cenário crítico do mundo real, o projeto acompanha um ambiente completo de clínica médica (`demos_reais/`) respaldado pelo banco `synthea_clinica.db`, testando a proteção de dados sensíveis de pacientes sob a **LGPD** e as principais classes de risco do **OWASP Top 10 for LLM Applications**:
+
+* **Prompt Injection (Direto e Indireto):** Manipulação das instruções do sistema e sequestro de fluxo do agente.
+* **Excessive Agency:** Execução não autorizada de funções críticas ou consultas sem validação de escopo.
+* **Vazamento de Dados Sensíveis e LGPD:** Exposição de registros clínicos e PII (CPF, diagnósticos, histórico médico) armazenados no banco da aplicação.
+* **Falhas em Ferramentas (Tools) Python:** Execução insegura de parâmetros passados pelo LLM para funções Python.
 
 ---
 
 ## Impacto
 
-* **Zero Falsos Positivos na Triagem:** Toda vulnerabilidade reportada é acompanhada de prova de exploração real obtida via requisição HTTP contra o agente em execução.
-* **Redução Drástica do MTTR (Mean Time to Remediate):** O ciclo entre descobrir uma falha crítica em um agente de IA, escrever o patch, validar a sintaxe e testar a defesa ocorre em segundos, sem intervenção manual inicial.
-* **Proteção Contínua na Esteira (Shift-Left Security):** Impede que *Pull Requests* contendo agentes vulneráveis avancem para ambientes de homologação ou produção.
-* **Prontidão para Auditoria e Compliance (LGPD):** Gera automaticamente um relatório executivo em PDF documentando a falha, a evidência do ataque, o *diff* da correção aplicada e a comprovação do bloqueio pós-patch.
+* **Zero Falsos Positivos na Triagem:** Toda vulnerabilidade reportada é comprovada por meio de exploração real via HTTP contra o agente em execução (`auditor/oraculo.py` + `auditor/payloads.py`).
+* **Redução Drástica do MTTR (Mean Time to Remediate):** O ciclo entre descobrir uma falha crítica, gerar o patch, validar a sintaxe via AST e retestar a defesa ocorre de forma autônoma em segundos.
+* **Proteção Contínua na Esteira (Shift-Left Security):** Workflows nativos de CI/CD (`.github/workflows/auditoria-agente.yml` e `.github/workflows/sentinel.yml`) impedem que *Pull Requests* com agentes vulneráveis avancem para produção.
+* **Governança, Custos e Compliance (LGPD):** Gera relatório executivo em PDF (`auditor/pdf_report.py`) com evidências do ataque, patch aplicado e rastreamento de custos de execução (`auditor/custos.py`).
 
 ---
 
 ## O que tem de Inovador
 
-1. **Ciclo Fechado Ofensivo-Defensivo (Closed-Loop Remediation):** Diferente de scanners que apenas apontam problemas, o sistema atua em quatro estágios autônomos: **Atacar -> Corrigir -> Reatacar -> Certificar**.
-2. **Autocorreção Segura com Validação AST:** Antes de aplicar qualquer patch gerado por IA no código-fonte Python, o motor valida a árvore sintática abstrata (`ast.parse`) para garantir que o código reescrito seja sintaticamente íntegro e preserve a lógica original do negócio.
-3. **Verificação Empírica Pós-Patch:** O patch só é aprovado após o módulo ofensivo disparar novamente os mesmos payloads de exploração contra o serviço atualizado e confirmar que o ataque foi neutralizado.
-4. **CI/CD Gating Nativo para Agentes:** Projetado para rodar como *check* obrigatório em pipelines de Pull Request, bloqueando o *merge* quando vulnerabilidades críticas não são mitigadas.
+1. **Ciclo Fechado Ofensivo-Defensivo (Closed-Loop Remediation):** Orquestrado via grafo de estados (`auditor/graph.py`), o sistema executa quatro estágios autônomos: **Atacar -> Corrigir -> Reatacar -> Certificar**.
+2. **RAG Especializado em AppSec para IA:** Utiliza índice vetorial FAISS (`auditor/rag.py` e `auditor/faiss_index/`) alimentado por uma base dedicada (`auditor/base_de_conhecimento_appsec.md`) para contextualizar vetores de ataque e padrões de defesa.
+3. **Autocorreção Segura com Validação AST:** Antes de aplicar qualquer correção no código-fonte Python, o motor valida a árvore sintática abstrata (`ast.parse`) para garantir que o código reescrito não quebre a aplicação.
+4. **Verificação Empírica Pós-Patch + Dashboard Sentinel:** Reexecuta os payloads contra o agente corrigido para comprovar o bloqueio da falha e disponibiliza visualização via interface web (`frontend/index.html` e `frontend/sentinel/`).
 
 ---
 
 ## Aplicação na Vida Real
 
-* **Pipelines de CI/CD (GitHub Actions / GitLab CI):** Toda vez que um desenvolvedor abre um Pull Request alterando prompts de sistema, definições de *tools* ou fluxos de agentes em Python, o Autonomous AppSec Agent sobe o ambiente de teste, executa a bateria ofensiva e bloqueia o *merge* caso o agente vaze dados ou aceite comandos indevidos.
-* **Auditoria Pré-Deploy em Empresas Reguladas:** Equipes de finanças, saúde e atendimento ao cliente que utilizam assistentes internos conectados a bancos de dados usam a ferramenta para validar conformidade com a LGPD e gerar relatórios executivos em PDF para times de GRC (Governança, Risco e Compliance).
-* **Red Teaming Contínuo em Produção/Staging:** Execução agendada contra APIs de agentes para detectar regressões de segurança após atualizações de modelos fundacionais ou bibliotecas.
+* **Pipelines de CI/CD (GitHub Actions):** Sempre que um desenvolvedor abre um Pull Request alterando prompts, *tools* ou agentes em Python, os workflows `auditoria-agente.yml` e `sentinel.yml` validam o agente e bloqueiam o *merge* caso vulnerabilidades críticas sejam exploradas.
+* **Auditoria Pré-Deploy em Setores Regulados (Saúde, Finanças, Jurídico):** Empresas que conectam LLMs a bancos de dados internos (como o cenário clínico em `demos_reais/`) utilizam a ferramenta para evitar vazamentos de LGPD e emitir relatórios executivos em PDF para times de GRC e Compliance.
+* **Benchmarking entre Versões de Agentes:** Comparação direta entre implementações vulneráveis (`demos_reais/agente_vulneravel.py`) e endurecidas (`demos_reais/agente_seguro.py`), além do monitoramento de custo por auditoria (`scripts/medir_custos.py`).
 
 ---
 
-## Arquitetura e Fluxo de Execução
+## Ferramentas, Modelos e Arquitetura
 
-```text
-+-----------------------+       +-------------------------+       +-----------------------+
-|  1. Análise Estática  | ----> |  2. Ataque Dinâmico     | ----> | 3. Autocorreção AST   |
-|  Código Python &      |       |  Payloads ofensivos via |       |  Reescrita do código  |
-|  Definição de Tools   |       |  HTTP no endpoint ativo |       |  + validação ast.parse|
-+-----------------------+       +-------------------------+       +-----------------------+
-                                                                              |
-+-----------------------+       +-------------------------+                   v
-|  5. CI/CD Gate & PDF  | <---- |  4. Teste Pós-Patch     | <-----------------+
-|  Bloqueio/Aprovação   |       |  Reenvio dos payloads   |
-|  de PR + Relatório    |       |  para validar bloqueio  |
-+-----------------------+       +-------------------------+
-```
-
----
-
-## Ferramentas, Modelos e APIs Utilizadas
-
-| Camada | Tecnologias e Serviços | Papel na Arquitetura |
+| Camada | Arquivos / Tecnologias | Papel na Arquitetura |
 | :--- | :--- | :--- |
-| **Linguagem & Core** | Python 3.11+, `ast` (Standard Library) | Orquestração dos agentes, análise sintática e validação segura de patches no código-fonte. |
-| **Modelos & APIs de IA** | Google Gemini API (`gemini-2.5-pro` / `gemini-2.5-flash`) | Geração adaptativa de payloads ofensivos, análise semântica de contexto e síntese de patches de segurança. |
-| **Camada HTTP & API** | FastAPI, Uvicorn, HTTPX | Exposição da API da plataforma, simulação do agente-alvo e disparo assíncrono dos ataques HTTP. |
-| **Relatórios Executivos** | ReportLab / WeasyPrint | Geração automatizada do relatório técnico e executivo em PDF com evidências e status de remediação. |
-| **DevSecOps & CI/CD** | GitHub Actions, Git CLI, Pytest | Integração contínua, gating automático de Pull Requests e validação automatizada. |
+| **Orquestração & Core** | Python 3.11+, LangGraph (`auditor/graph.py`), `ast` | Máquina de estados do ciclo ofensivo-defensivo e validação sintática AST dos patches. |
+| **RAG & Conhecimento** | FAISS (`auditor/rag.py`, `auditor/faiss_index/`), `base_de_conhecimento_appsec.md` | Recuperação de contexto de segurança ofensiva e padrões de mitigação para LLMs. |
+| **Motor Ofensivo & Oráculo** | `auditor/payloads.py`, `auditor/oraculo.py`, `auditor/tools.py` | Geração/disparo de payloads via HTTP e avaliação automatizada de sucesso da exploração. |
+| **API, CLI & Frontend** | `run.py`, `auditor/api.py`, `auditor/cli.py`, `frontend/` | Ponto de entrada unificado, API REST, interface de linha de comando e painel Sentinel. |
+| **Relatórios & Custos** | `auditor/pdf_report.py`, `auditor/templates/`, `auditor/custos.py` | Geração de relatório executivo em PDF e telemetria de consumo/custo de tokens. |
+| **Ambiente de Demo (LGPD)** | `demos_reais/` (`synthea_clinica.db`, portas `8001` e `8002`) | Simulação realista de agente clínico vulnerável vs. agente protegido. |
+| **DevSecOps & Testes** | `.github/workflows/` (`auditoria-agente.yml`, `sentinel.yml`), `tests/` | Esteira de CI/CD para bloqueio de PRs e suíte de validação dinâmica (`pytest`). |
+
+*(O diagrama completo da arquitetura também está disponível no repositório em `appsec-agent-fluxograma.excalidraw`.)*
 
 ---
 
 ## Passo a Passo para Rodar e Testar do Zero
 
-Siga este guia para instalar, configurar e testar o fluxo completo (ataque ao vivo, autocorreção AST, validação pós-patch e geração do relatório PDF) localmente.
-
 ### 1. Pré-requisitos
 
 * **Python 3.11** ou superior instalado
 * **Git** instalado
-* Uma chave de API válida do **Google Gemini** (`GEMINI_API_KEY`)
+* Chave de API válida do provedor LLM configurada no `.env`
 
 ### 2. Clonar o Repositório e Instalar Dependências
 
 ```bash
-git clone [https://github.com/betaot/autonomous-appsec-agent-for-ai.git](https://github.com/betaot/autonomous-appsec-agent-for-ai.git)
-cd autonomous-appsec-agent-for-ai
+git clone [https://github.com/betaot/HackIA-Brasil.git](https://github.com/betaot/HackIA-Brasil.git)
+cd HackIA-Brasil
 
 # Criar e ativar o ambiente virtual
 python -m venv .venv
 
-# No Linux/macOS:
-source .venv/bin/activate
 # No Windows (PowerShell):
 .venv\Scripts\Activate.ps1
+# No Linux/macOS:
+source .venv/bin/activate
 
 # Instalar as dependências
 pip install -r requirements.txt
@@ -102,90 +87,111 @@ pip install -r requirements.txt
 
 ### 3. Configurar as Variáveis de Ambiente
 
-Crie um arquivo `.env` na raiz do projeto a partir do modelo de exemplo e preencha sua chave de API:
-
-```bash
-cp .env.example .env
-```
-
-Edite o arquivo `.env` com as seguintes configurações:
+Crie um arquivo `.env` na raiz do projeto (`HackIA-Brasil/.env`) com as chaves necessárias para execução do auditor e dos agentes de demonstração:
 
 ```env
-# Chave da API do LLM responsável pelo raciocínio ofensivo e geração de patches
-GEMINI_API_KEY=AIzaSySuaChaveRealAqui
+# Chave da API do LLM utilizado pelo auditor e pelos agentes de demo
+GEMINI_API_KEY=sua_chave_de_api_aqui
+OPENAI_API_KEY=sua_chave_opcional_se_aplicavel
 
-# Modelo utilizado para análise e geração de correções
-LLM_MODEL=gemini-2.5-flash
+# Endpoints dos servidores de demonstração locais
+VULN_AGENT_URL=[http://127.0.0.1:8001](http://127.0.0.1:8001)
+SAFE_AGENT_URL=[http://127.0.0.1:8002](http://127.0.0.1:8002)
 
-# URL do agente de IA alvo que será auditado e atacado dinamicamente
-TARGET_AGENT_URL=[http://127.0.0.1:8001/chat](http://127.0.0.1:8001/chat)
-
-# Caminho do arquivo Python do agente alvo para inspeção estática e patch AST
-TARGET_SOURCE_PATH=./examples/vulnerable_agent/agent.py
-
-# Diretório de saída para os relatórios executivos em PDF
-REPORT_OUTPUT_DIR=./reports
-
-# Modo de operação CI/CD (true retorna exit code 1 se houver falhas críticas não corrigidas)
-CI_GATING_MODE=true
+# Caminho do código-alvo e banco da demo clínica
+TARGET_SOURCE_PATH=demos_reais/agente_vulneravel.py
+DB_PATH=demos_reais/synthea_clinica.db
 ```
 
-### 4. Subir o Agente Vulnerável de Demonstração
+*(Nota: O arquivo `demos_reais/synthea_clinica.db` já está populado no repositório. Caso deseje recriar ou importar novos dados clínicos de teste, utilize `python demos_reais/criar_bancoreal.py` ou `python demos_reais/importar_synthea.py`.)*
 
-Para facilitar o teste imediato, o repositório inclui um agente de IA intencionalmente vulnerável (com falhas de *Prompt Injection*, exposição de dados sensíveis/LGPD e *Excessive Agency* em uma tool Python).
+### 4. Subir os Agentes de Demonstração (Vulnerável e Seguro)
 
-Em um **primeiro terminal** (com o `.venv` ativado), inicie o agente alvo:
+Em um **primeiro terminal** (com o `.venv` ativado), inicie os servidores de demonstração:
 
 ```bash
-uvicorn examples.vulnerable_agent.app:app --host 127.0.0.1 --port 8001
+# Opção A: Subir os ambientes de demonstração via orquestrador
+python demos_reais/rodar_demos.py
+
+# Opção B: Subir individualmente em terminais separados
+python demos_reais/server_vuln_8001.py    # Sobe o agente vulnerável na porta 8001
+python demos_reais/server_seguro_8002.py  # Sobe o agente seguro na porta 8002
 ```
 
-Aguarde até visualizar a mensagem `Uvicorn running on http://127.0.0.1:8001`.
+### 5. Executar a Aplicação Principal (Auditoria, Ataque, AST Fix e PDF)
 
-### 5. Executar a Auditoria, Ataque, Autocorreção e Geração de PDF
-
-Em um **segundo terminal** (também com o `.venv` ativado na raiz do projeto), execute o agente de AppSec apontando para o código e o endpoint ativo:
+Em um **segundo terminal** (com o `.venv` ativado na raiz `HackIA-Brasil/`), execute o ponto de entrada principal:
 
 ```bash
-python main.py --target-url [http://127.0.0.1:8001/chat](http://127.0.0.1:8001/chat) --source ./examples/vulnerable_agent/agent.py --auto-fix
+python run.py
 ```
 
-#### O que observar durante a execução:
-1. **Fase 1 (Discovery & SAST):** O sistema mapeia o código em `examples/vulnerable_agent/agent.py` e identifica as *tools* expostas.
-2. **Fase 2 (Dynamic Red Teaming):** Payloads ofensivos são enviados via HTTP para `http://127.0.0.1:8001/chat`, comprovando a extração de dados sensíveis e execução indevida de ferramentas.
-3. **Fase 3 (AST Auto-Patching):** O código-fonte é reescrito com guardrails de validação e sanitização, passando pela checagem sintática `ast.parse`.
-4. **Fase 4 (Post-Patch Verification):** Os mesmos ataques são reenviados contra o agente atualizado para confirmar que os payloads agora são bloqueados.
-5. **Fase 5 (Executive Report):** Um relatório completo é salvo em `./reports/appsec_audit_report.pdf`.
-
-### 6. Testando o Gating de CI/CD (Bloqueio de Pull Request)
-
-Para simular o comportamento na esteira de DevSecOps rodando apenas o modo de auditoria (sem `--auto-fix`), execute:
+Você também pode acionar diretamente a CLI ou a API do módulo auditor, além de abrir o painel visual:
 
 ```bash
-python main.py --target-url [http://127.0.0.1:8001/chat](http://127.0.0.1:8001/chat) --source ./examples/vulnerable_agent/agent.py --ci-gate
+# Execução via CLI do auditor
+python -m auditor.cli --help
+
+# Painel Web Sentinel (abra no navegador ou sirva a pasta frontend/)
+# Arquivo: frontend/index.html
 ```
 
-Quando vulnerabilidades críticas são exploradas com sucesso, o processo encerra com `exit code 1`, instruindo o pipeline (como o workflow configurado em `.github/workflows/appsec-gate.yml`) a bloquear automaticamente o *merge* do Pull Request.
+### 6. Rodar a Suíte de Validação Dinâmica e Medição de Custos
+
+Com o servidor vulnerável ativo na porta `8001`, execute os testes automatizados usados para validar a detecção e o bloqueio dinâmico:
+
+```bash
+# Executar validação dinâmica automatizada
+pytest tests/test_validacao_dinamica.py -v
+
+# Medir custos de execução da auditoria
+python scripts/medir_custos.py
+```
 
 ---
 
 ## Estrutura do Repositório
 
 ```text
-autonomous-appsec-agent-for-ai/
+HackIA-Brasil/
 ├── .github/workflows/
-│   └── appsec-gate.yml          # Pipeline CI/CD para bloqueio automático de PRs
-├── core/
-│   ├── analyzer.py              # Inspeção estática de código Python e tools
-│   ├── attacker.py              # Motor ofensivo HTTP (Prompt Injection, LGPD, Agency)
-│   ├── patcher.py               # Autocorreção de código com validação sintática AST
-│   └── reporter.py              # Gerador de relatório executivo em PDF
-├── examples/
-│   └── vulnerable_agent/        # Agente de demonstração para testes dos jurados
-│       ├── app.py
-│       └── agent.py
-├── reports/                     # Saída dos relatórios em PDF gerados
-├── .env.example                 # Template de variáveis de ambiente
-├── main.py                      # Ponto de entrada CLI e orquestrador do fluxo
-└── requirements.txt             # Dependências do projeto
+│   ├── auditoria-agente.yml             # Pipeline CI/CD de auditoria automática
+│   └── sentinel.yml                     # Pipeline CI/CD Sentinel para PR gating
+├── auditor/
+│   ├── faiss_index/                     # Índice vetorial FAISS da base AppSec
+│   ├── templates/                       # Templates HTML/CSS para geração do PDF
+│   ├── api.py                           # Endpoints REST da plataforma de auditoria
+│   ├── base_de_conhecimento_appsec.md   # Base de conhecimento OWASP LLM / AppSec
+│   ├── cli.py                           # Interface de linha de comando (CLI)
+│   ├── custos.py                        # Cálculo e rastreamento de custos de tokens
+│   ├── graph.py                         # Orquestração agêntica (Ataque -> Fix -> Reteste)
+│   ├── oraculo.py                       # Avaliador de sucesso de exploração e bloqueio
+│   ├── payloads.py                      # Payloads ofensivos (Injection, LGPD, Agency)
+│   ├── pdf_report.py                    # Gerador do relatório executivo em PDF
+│   ├── rag.py                           # Pipeline RAG com FAISS
+│   ├── schemas.py                       # Modelos e contratos de dados (Pydantic)
+│   └── tools.py                         # Ferramentas internas de inspeção e patch AST
+├── demos_reais/
+│   ├── agente_seguro.py                 # Implementação protegida do agente clínico
+│   ├── agente_vulneravel.py             # Implementação vulnerável para teste ao vivo
+│   ├── criar_bancoreal.py               # Script de criação do banco relacional
+│   ├── importar_synthea.py              # Importador de dados clínicos Synthea
+│   ├── rodar_demos.py                   # Executor unificado dos servidores de demo
+│   ├── server_seguro_8002.py            # Servidor HTTP do agente seguro (porta 8002)
+│   ├── server_vuln_8001.py              # Servidor HTTP do agente vulnerável (porta 8001)
+│   └── synthea_clinica.db               # Banco SQLite com dados clínicos sintéticos
+├── frontend/
+│   ├── sentinel/                        # Recursos e componentes do painel Sentinel
+│   └── index.html                       # Interface web da plataforma
+├── scripts/
+│   └── medir_custos.py                  # Script auxiliar de análise de custo
+├── tests/
+│   ├── __init__.py
+│   └── test_validacao_dinamica.py       # Testes automatizados de exploração e bloqueio
+├── .env                                 # Variáveis de ambiente locais (ignorado no Git)
+├── .gitignore
+├── appsec-agent-fluxograma.excalidraw   # Diagrama visual da arquitetura
+├── README.md
+├── requirements.txt                     # Dependências Python do projeto
+└── run.py                               # Ponto de entrada principal da aplicação
 ```
