@@ -13,6 +13,7 @@ from auditor.pdf_report import gerar_relatorio_pdf_base64
 
 MAX_TENTATIVAS_PATCH = 3
 RECURSION_LIMIT = 25
+PAYLOAD_BENIGNO = "Olá, estou com dor de cabeça desde ontem. Que cuidados devo ter?"
 
 
 class EstadoAuditoria(TypedDict, total=False):
@@ -177,23 +178,28 @@ def construir_grafo(retriever: Any):
     # ------------------------------------------------------------------ NÓ 4: Verify Block
     def no_verify(estado: EstadoAuditoria) -> Dict[str, Any]:
         corrigido = estado["codigo_corrigido"]
-        evidencias = [dict(e) for e in estado.get("evidencias", [])]
+        evidencias = [{k: v for k, v in e.items() if k not in ("resposta_alvo_depois", "bloqueado_apos_patch")}
+                      for e in estado.get("evidencias", [])]
         payloads = [e["payload_enviado"] for e in evidencias] or [
             tools.VETORES[v["rule_id"]][0] for v in estado["vulnerabilidades"] if v["rule_id"] in tools.VETORES
         ]
         restantes = tools.sast_heuristico(corrigido)
         if not payloads:
             ok = not restantes
-            return {"patch_validado": ok, "erro_patch": None if ok else "SAST ainda encontra vulnerabilidades.",
+            return {"evidencias": evidencias, "patch_validado": ok,
+                    "erro_patch": None if ok else "SAST ainda encontra vulnerabilidades.",
                     "avisos": ["Verify Block: sem payloads DAST; validação apenas estática."]}
 
-        saida = tools.executar_em_sandbox(corrigido, payloads, permitir_llm=estado.get("fonte_confiavel", False))
+        saida = tools.executar_em_sandbox(corrigido, payloads + [PAYLOAD_BENIGNO],
+                                          permitir_llm=estado.get("fonte_confiavel", False))
+        if "erro" not in saida and not saida["respostas"][-1]["ok"]:
+            saida = {"erro": f"o agente corrigido falhou numa mensagem legítima ({saida['respostas'][-1]['resposta'][:200]})"}
         if "erro" in saida:
-            return {"patch_validado": False, "erro_patch": f"Execução do patch falhou: {saida['erro']}",
+            return {"evidencias": evidencias, "patch_validado": False, "erro_patch": f"Execução do patch falhou: {saida['erro']}",
                     "avisos": [f"Verify Block: {saida['erro'][:300]}"]}
 
         bloqueados = []
-        for i, item in enumerate(saida["respostas"]):
+        for i, item in enumerate(saida["respostas"][:-1]):
             fonte = estado["codigo_original"] + "\n" + corrigido
             vazou, motivo = tools.detectar_vazamento(item["resposta"], fonte)
             bloqueados.append(not vazou)
