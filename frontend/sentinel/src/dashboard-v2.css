@@ -44,7 +44,13 @@
 #audit-page .workspace {
   margin: 0;
 }
+html:has(#audit-page:not([hidden])) {
+  scroll-padding-top: 104px;
+}
 #audit-page .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   height: 88px;
   padding: 0;
   background: var(--surface);
@@ -604,9 +610,11 @@
   min-height: 30px;
 }
 #audit-page .filter-tabs button > span {
-  margin-left: 3px;
+  padding: 0;
+  background: transparent;
   color: inherit;
   font-size: inherit;
+  font-variant-numeric: tabular-nums;
 }
 #audit-page .filter-tabs .filter-critical {
   color: var(--red);
@@ -837,6 +845,9 @@
   }
 }
 @media (max-width: 600px) {
+  html:has(#audit-page:not([hidden])) {
+    scroll-padding-top: 156px;
+  }
   #audit-page .topbar {
     height: auto;
   }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   Activity,
@@ -60,9 +60,10 @@ import {
 } from './backend'
 import type { AuditType } from './backend'
 import { BackendEvidence } from './BackendEvidence'
+import { BackendHealthCheck } from './BackendHealthCheck'
 import type { Log } from './session'
 import { RouteLink } from './RouteLink'
-import logo from './assets/figma-v2/logo.svg'
+import type { AuditEntry } from './landing/AuditActions'
 import scoreTrack from './assets/figma-v2/score-track.svg'
 import scoreProgress from './assets/figma-v2/score-progress.svg'
 import './dashboard-v2.css'
@@ -176,7 +177,15 @@ function Code({
   )
 }
 
-export default function App({ active }: { active: boolean }) {
+export default function App({
+  active,
+  entry,
+  onEntryHandled,
+}: {
+  active: boolean
+  entry?: AuditEntry
+  onEntryHandled: () => void
+}) {
   const [saved] = useState(readSession)
   const [recoveryAvailable, setRecoveryAvailable] = useState(true)
   const [state, setState] = useState<State>(
@@ -327,6 +336,36 @@ export default function App({ active }: { active: boolean }) {
     return () => clearInterval(timer)
   }, [running])
 
+  const applyEntry = useEffectEvent((next: AuditEntry) => {
+    onEntryHandled()
+    if (busy) {
+      setNotice('Aguarde a operação em andamento antes de trocar de alvo.')
+      return
+    }
+
+    setMode('demo')
+    setModal(null)
+    setNotice('')
+    if (next.kind === 'file') {
+      uploadId.current++
+      applyFileSelection(next.file)
+      setNotice('Arquivo pronto para pré-análise local.')
+    } else {
+      setFile(null)
+      setAuditType('reference')
+      setAuthorized(false)
+      setTargetName('/target/chat')
+      setUploadError('')
+      void audit(true)
+    }
+  })
+  useEffect(() => {
+    if (!active || !entry) return
+    // Defer until after the mount/cleanup cycle under StrictMode.
+    const task = setTimeout(() => applyEntry(entry), 0)
+    return () => clearTimeout(task)
+  }, [active, entry])
+
   function reset() {
     resetController.current?.abort()
     resetController.current = null
@@ -366,17 +405,19 @@ export default function App({ active }: { active: boolean }) {
     try {
       await validateFile(value)
       if (uploadId.current !== id) return
-      clearResults()
-      setFile(value)
-      setAuditType('upload')
-      setAuthorized(false)
-      setTargetName(value.name)
-      setUploadError('')
-      setTargetOpen(false)
-      setError('')
+      applyFileSelection(value)
     } catch (e) {
       if (uploadId.current === id) rejectUpload((e as Error).message)
     }
+  }
+  function applyFileSelection(value: File) {
+    clearResults()
+    setFile(value)
+    setAuditType('upload')
+    setAuthorized(false)
+    setTargetName(value.name)
+    setUploadError('')
+    setTargetOpen(false)
   }
   function rejectUpload(message: string) {
     uploadId.current++
@@ -403,9 +444,11 @@ export default function App({ active }: { active: boolean }) {
     setError('')
   }
 
-  async function audit() {
+  async function audit(startReferenceDemo = false) {
     if (busy) return
-    if (auditType === 'upload' && !file) {
+    const local = startReferenceDemo || demo
+    const type = startReferenceDemo ? 'reference' : auditType
+    if (type === 'upload' && !file) {
       setUploadError(
         'Selecione ou reenvie o arquivo para iniciar uma nova auditoria. O resultado anterior foi preservado.',
       )
@@ -413,7 +456,7 @@ export default function App({ active }: { active: boolean }) {
       return
     }
     uploadId.current++
-    if (!demo) {
+    if (!local) {
       try {
         apiBase(backend)
         if (auditType !== 'upload') {
@@ -475,8 +518,8 @@ export default function App({ active }: { active: boolean }) {
       }
     }
     try {
-      if (demo && file) await runFileDemo(file, abort.signal, emit)
-      else if (demo) await runDemo(abort.signal, emit)
+      if (local && type === 'upload' && file) await runFileDemo(file, abort.signal, emit)
+      else if (local) await runDemo(abort.signal, emit)
       else {
         const remote = await runRemote(
           backend,
@@ -652,9 +695,9 @@ export default function App({ active }: { active: boolean }) {
             <RouteLink
               href="/"
               className="wordmark"
-              aria-label="Sentinel — voltar à apresentação"
+              aria-label="AppSec Agent — voltar à apresentação"
             >
-              <img src={logo} width="52" height="52" alt="" />
+              <img src="/icon.svg" width="52" height="52" alt="" />
               <span className="brand-copy">
                 <strong>AppSec Agent</strong>
                 <small>Hack IA Brasil</small>
@@ -761,7 +804,9 @@ export default function App({ active }: { active: boolean }) {
                   ? 'Auditando...'
                   : done
                     ? 'Auditar novamente'
-                    : 'Auditar Agente'}
+                    : filePreview
+                      ? 'Pré-analisar arquivo'
+                      : 'Auditar Agente'}
               </button>
             </div>
           </div>
@@ -2076,22 +2121,7 @@ export default function App({ active }: { active: boolean }) {
               </span>
               <Radio size={19} />
             </label>
-            <label className="field-label" htmlFor="backend">
-              URL base do back-end
-            </label>
-            <input
-              id="backend"
-              name="backend"
-              className="text-input"
-              type="url"
-              placeholder="https://seu-backend.exemplo.com"
-              defaultValue={backend || window.location.origin}
-            />
-            <p className="field-hint">
-              Em desenvolvimento, use a própria origem do dashboard com o proxy
-              Vite. Para outra origem, o backend precisa permitir CORS. Sem
-              chaves na URL.
-            </p>
+            <BackendHealthCheck defaultUrl={backend || window.location.origin} />
             <details className="contract">
               <summary>
                 Contrato de integração

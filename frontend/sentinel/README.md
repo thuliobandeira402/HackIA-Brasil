@@ -1,4 +1,4 @@
-# Sentinel · AppSec Agent
+# AppSec Agent
 
 Dashboard React e TypeScript para a demonstração de um Autonomous AppSec Agent for AI. UI em português e paleta `#0B132B`, `#1C2541`, `#3A506B`, `#5BC0DE`.
 
@@ -6,8 +6,8 @@ Dashboard React e TypeScript para a demonstração de um Autonomous AppSec Agent
 
 Node.js 24 LTS e npm. Instale com `npm ci`; desenvolvimento com `npm run dev`.
 
-- `/`: landing page de apresentação, com simulação local e exemplos de código e relatório para baixar.
-- `/auditoria`: dashboard existente. O link **Abrir dashboard** na landing page leva a essa rota.
+- `/`: landing com **Iniciar demonstração** (abre o dashboard e roda o cenário fictício) e **Analisar meu código** (valida um `.py` de até 1 MB e abre o dashboard sem iniciar a análise).
+- `/auditoria`: dashboard. Clique em **Pré-analisar arquivo** para analisar localmente o código selecionado, sem enviá-lo ou executá-lo.
 
 Alternar entre as páginas na mesma aba mantém a seleção de arquivo e a auditoria em andamento.
 
@@ -29,14 +29,18 @@ Clique em **Auditar Agente** para executar uma demo de aproximadamente 23 segund
 
 ## Conectar o backend real
 
+Em **Configurações → Verificar conexão**, o dashboard consulta apenas `GET /health` na URL configurada. A verificação não envia código, não executa auditoria e não valida o funcionamento do motor.
+
 Nas configurações, selecione **Back-end real** e informe a URL base do **auditor**, diferente da URL do **alvo**. Remotos exigem HTTPS; HTTP só é aceito em localhost, 127.0.0.1 e ::1. Credenciais, query string e fragmento são rejeitados. Um dashboard HTTPS não pode chamar um backend HTTP diretamente.
 
 ### Desenvolvimento sem CORS
 
-O servidor **Vite de desenvolvimento** encaminha /api e /target para http://127.0.0.1:8000. Use a própria origem do dashboard como URL do backend, por exemplo **http://localhost:5173**. Para mudar o destino:
+Na `main`, `python run.py` inicia o auditor em `http://127.0.0.1:8000`, destino padrão de `/health`, `/api` e `/target` no Vite. Use a própria origem do dashboard como URL do back-end, por exemplo **http://localhost:5173**.
+
+Se iniciar com `python -m auditor.api`, o auditor usa a porta `8080`. Nesse caso, inicie o Vite assim:
 
 ```sh
-SENTINEL_BACKEND_URL=http://127.0.0.1:9000 npm run dev
+SENTINEL_BACKEND_URL=http://127.0.0.1:8080 npm run dev
 ```
 
 Essa variável configura apenas o proxy, não é segredo nem URL do alvo. O build/servidor estático de produção não cria rotas ou proxy de auditoria: use uma API HTTPS com CORS da origem do dashboard ou um reverse proxy externo. Não há backend ou mock server neste frontend.

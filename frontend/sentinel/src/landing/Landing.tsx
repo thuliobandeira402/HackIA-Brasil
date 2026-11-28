@@ -13,9 +13,9 @@ import {
   Search,
   Target,
 } from 'lucide-react'
-import { DemoDialog } from './DemoDialog'
+import { AuditActions } from './AuditActions'
+import type { AuditEntry } from './AuditActions'
 
-const logo = new URL('./assets/logo.svg', import.meta.url).href
 const telemetry = new URL('./assets/telemetria.svg', import.meta.url).href
 const exampleScore = 84
 
@@ -143,9 +143,9 @@ const outputs = [
 
 function Brand() {
   return (
-    <a className="brand" href="#inicio" aria-label="Sentinel — início">
-      <img className="brand__mark" src={logo} alt="" width={36} height={36} />
-      <span>Sentinel</span>
+    <a className="brand" href="#inicio" aria-label="AppSec Agent — início">
+      <img className="brand__mark" src="/icon.svg" alt="" width={36} height={36} />
+      <span>AppSec Agent</span>
     </a>
   )
 }
@@ -542,7 +542,11 @@ function Outputs() {
   )
 }
 
-export default function Landing() {
+export default function Landing({
+  onEnter,
+}: {
+  onEnter: (entry: AuditEntry) => void
+}) {
   return (
     <div id="inicio">
       <a className="skip-link" href="#conteudo">
@@ -565,10 +569,10 @@ export default function Landing() {
               <Eyebrow>Demonstração interativa</Eyebrow>
               <h2 id="cta-title">Teste agora</h2>
               <p>
-                Veja a execução de um cenário fictício. Não é preciso cadastrar
-                nem conectar sua aplicação.
+                Teste o AppSec Agent em um cenário fictício ou faça uma
+                pré-análise local do seu próprio código.
               </p>
-              <DemoDialog score={exampleScore} findingCount={findings.length} />
+              <AuditActions onEnter={onEnter} />
             </div>
           </div>
         </section>
@@ -577,7 +581,7 @@ export default function Landing() {
         <div className="container site-footer__inner">
           <div>
             <Brand />
-            <p>© {new Date().getFullYear()} Sentinel</p>
+            <p>© {new Date().getFullYear()} AppSec Agent</p>
           </div>
           <nav className="site-footer__nav" aria-label="Links do rodapé">
             <a href="#como-funciona">Como funciona</a>

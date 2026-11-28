@@ -2,6 +2,11 @@ import type { ComponentPropsWithoutRef } from 'react'
 
 export const routeChange = 'sentinel:routechange'
 
+export function navigateTo(href: '/' | '/auditoria') {
+  window.history.pushState(null, '', href)
+  window.dispatchEvent(new Event(routeChange))
+}
+
 export function RouteLink({
   href,
   ...props
@@ -20,8 +25,7 @@ export function RouteLink({
         ) return
 
         event.preventDefault()
-        window.history.pushState(null, '', href)
-        window.dispatchEvent(new Event(routeChange))
+        navigateTo(href)
       }}
     />
   )

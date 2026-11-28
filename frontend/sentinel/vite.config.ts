@@ -11,6 +11,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
     ...(command === 'serve' && !isPreview && {
       server: {
         proxy: {
+          '^/health$': { target, changeOrigin: true },
           '/api': { target, changeOrigin: true },
           '/target': { target, changeOrigin: true },
         },
