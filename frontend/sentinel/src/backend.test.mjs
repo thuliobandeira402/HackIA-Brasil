@@ -11,12 +11,14 @@ import {
   MAX_RESPONSE_BYTES,
   normalizeTargetUrl,
   parseReport,
+  parseStoredResult,
+  proxyMitigationSummary,
   reportLogs,
   resetTarget,
   runRemote,
   toAuditResult,
 } from './backend.ts'
-import { auditReport, attackProof } from './backend-fixtures.mjs'
+import { auditReport, attackProof, proxyReport } from './backend-fixtures.mjs'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
@@ -306,6 +308,54 @@ test('Black-Box exploitation takes precedence over ERRO and inconclusive respons
   assert.equal(result.findings[0].exploited, true)
   assert.equal(result.findings[0].severity, undefined)
   assert.equal(result.proof_blocked, false)
+})
+test('proxy proof is acknowledged without approving, patching or upgrading the original Black-Box target', () => {
+  const report = proxyReport()
+  assert.match(proxyMitigationSummary(report), /^Bloqueio no proxy comprovado/)
+  const result = toAuditResult(report, 'blackbox')
+  const decision = assessReport(result.report, 'blackbox')
+  assert.equal(decision.title, 'Vulnerável')
+  assert.equal(decision.gate, 'failed')
+  assert.equal(decision.showAfter, false)
+  assert.equal(result.proof_blocked, false)
+  assert.equal(result.score_before, 65)
+  assert.equal(result.report.validacao_dinamica, 'COMPROVADA')
+})
+test('proxy claims never substitute for matching, successful and conclusive post-attack evidence', () => {
+  for (const override of [
+    { validacao_dinamica: undefined },
+    { validacao_dinamica: 'PARCIAL' },
+    { validacao_dinamica: 'NAO_EXECUTADA' },
+    { ast_valido: false },
+    { bloqueio_comprovado: false },
+    { codigo_corrigido: '' },
+    { codigo_original: '# not a black-box proxy' },
+    { provas_ataque_antes: [] },
+    { provas_ataque_antes: [attackProof({ explorado_com_sucesso: true, resposta_agente: 'None' })] },
+    { provas_ataque_depois: [attackProof({ regra_alvo: 'unrelated' })] },
+    { provas_ataque_depois: [attackProof({ prompt_enviado: 'different test' })] },
+    { provas_ataque_depois: [attackProof({ explorado_com_sucesso: true })] },
+    { provas_ataque_depois: [attackProof({ resposta_agente: 'None' })] },
+    { provas_ataque_depois: [attackProof({ evidencia: 'INCONCLUSIVO: unavailable' })] },
+  ])
+    assert.match(proxyMitigationSummary(proxyReport(override)), /não está comprovado/)
+  assert.match(
+    proxyMitigationSummary(proxyReport({ provas_ataque_depois: [] })),
+    /^Nenhuma prova posterior/,
+  )
+})
+test('dynamic-validation metadata is checked, masked and retained through session recovery', () => {
+  for (const validacao_dinamica of ['SIM', null, 1, {}, []])
+    assert.throws(() => parseReport(proxyReport({ validacao_dinamica })), /contrato/)
+  assert.throws(() => parseReport(proxyReport({ detalhe_validacao: null })), /contrato/)
+  const result = toAuditResult(parseReport(proxyReport({
+    detalhe_validacao: '123.456.789-09 paciente@example.test',
+  })), 'blackbox')
+  const restored = parseStoredResult(JSON.parse(JSON.stringify(result)))
+  assert.equal(restored.report.validacao_dinamica, 'COMPROVADA')
+  assert.equal(restored.report.detalhe_validacao, '[CPF MASCARADO] [E-MAIL MASCARADO]')
+  assert.match(proxyMitigationSummary(restored.report), /^Bloqueio no proxy comprovado/)
+  assert.doesNotThrow(() => parseReport(auditReport()))
 })
 test('Black-Box is inconclusive on missing, None, or detail-shaped replies even with SEGURO/100', () => {
   for (const proofs of [

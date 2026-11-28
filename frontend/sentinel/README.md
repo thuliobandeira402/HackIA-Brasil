@@ -129,6 +129,8 @@ Exemplo completo:
 
 Todos os campos são obrigatórios na resposta; codigo_original/codigo_corrigido aceitam strings vazias. Status aceitos: VULNERAVEL_CORRIGIDO, SEGURO, ERRO. Severidades: CRITICA, ALTA, MEDIA, BAIXA. Linha é número inteiro ou null; só aparece quando positiva. Os scores são números finitos de 0 a 100. regra_id pode repetir: o frontend gera IDs distintos. Campos, enums e listas aninhadas inválidos geram erro visível; **nunca há fallback para demo**.
 
+O motor atualizado também pode enviar `validacao_dinamica` (`COMPROVADA`, `PARCIAL` ou `NAO_EXECUTADA`) e `detalhe_validacao` (string). Esses campos são opcionais para compatibilidade com o contrato anterior; se presentes, são validados, preservados na sessão e exibidos. O detalhe recebe as mesmas máscaras de CPF/e-mail.
+
 HTTP não-2xx, JSON inválido, SSE, resposta acima de **5 MB** e timeout de **3 minutos** também geram erro. Cancelar e reset local abortam a requisição; resultados tardios não reaparecem.
 
 ### Vereditos e gate
@@ -146,6 +148,8 @@ Precedência do veredito:
 3. Caso contrário: **Nenhuma exploração observada nos testes executados**, gate pendente. Isso não significa segurança total.
 
 O resumo Black-Box é derivado dessas regras, evitando repetir uma alegação de segurança contraditória do motor. O frontend não impõe gates reais no provedor Git.
+
+O backend pode gerar e testar um **proxy de proteção**, sem alterar o alvo original. O painel de provas distingue **Antes · alvo original** de **Depois · mitigação** e reconhece o bloqueio no proxy somente quando o motor declara `COMPROVADA`, AST/flag de bloqueio são válidos, há código de proxy sem fonte original e todos os ataques anteriormente explorados têm reteste correspondente, válido e não explorado. Respostas inconclusivas ou provas faltantes não comprovam bloqueio. Isso **não muda o veredito/gate do alvo original**, não revela sua fonte nem habilita diff, download Python ou score posterior no Black-Box; essas regras do escopo original permanecem. O PDF local também explica a distinção; PDFs binários do backend são preservados.
 
 ### PDF, privacidade e recuperação
 
@@ -169,7 +173,8 @@ O HTML já mostra a tela de carregamento antes do React; o servidor estático co
 
 ## Pendências do backend
 
-- O checkout inspecionado contém schemas/grafo, mas não implementações HTTP das rotas /api/audit, /api/audit/upload e /target/reset. O grupo precisa disponibilizá-las no contrato acima; não foi criado servidor neste PR.
-- Validar o fluxo completo com a API do grupo: busca de /source, upload sem alvo vivo, Black-Box, reset e prova pós-patch. Nenhum ataque real foi executado nesta entrega.
+- As rotas `/api/audit` e `/api/audit/upload` já estão implementadas no backend de main. Na validação local com Groq real e somente o alvo de demonstração do repositório, upload e Black-Box retornaram HTTP 200, com PDF e patch do upload conferidos. Isso não equivale a validar um ambiente externo ou dados clínicos reais; o alvo usa dados sintéticos Synthea.
+- A referência excedeu o limite de **180 segundos**, apesar de o backend avançar até REPORT; não foi recebido relatório pela interface e não há aprovação desse fluxo. O limite solicitado de três minutos permanece; o backend precisa concluir dentro dele para o roteiro funcionar.
+- `POST /target/reset` retornou **404**: restauração remota ainda depende do backend. Reset local permanece separado e não faz chamadas ao alvo.
 - Assegurar que o PDF base64 do motor já tenha os dados pessoais mascarados e os mesmos limites de veredito. O frontend baixa o binário recebido sem reescrevê-lo.
 - Para implantação em outra origem, configurar HTTPS e CORS no backend (ou reverse proxy). O proxy Vite é apenas de desenvolvimento.

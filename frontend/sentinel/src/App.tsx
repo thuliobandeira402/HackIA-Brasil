@@ -1119,7 +1119,7 @@ export default function App({
           </section>
           <div className="audit-assurance">
             <span>
-              Prova de bloqueio:{' '}
+              {blackbox ? 'Avaliação do alvo' : 'Prova de bloqueio'}:{' '}
               <strong
                 className={
                   assessment?.patchFailed
@@ -1916,7 +1916,10 @@ export default function App({
                   {!result && (!demo || filePreview) ? (
                     <div className="code-wait">
                       <FileCode2 size={24} />
-                      <h3>Aguardando análise de {targetName}</h3>
+                      <h3>
+                        Aguardando análise de{' '}
+                        {demo || auditType === 'upload' ? targetName : targetUrl}
+                      </h3>
                       <p>
                         O código deste alvo aparecerá ao concluir. Nenhum
                         resultado clínico é associado ao arquivo.

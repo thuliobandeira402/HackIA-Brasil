@@ -38,3 +38,14 @@ export const auditReport = (overrides = {}) => ({
   pdf_base64: null,
   ...overrides,
 })
+
+export const proxyReport = (overrides = {}) => auditReport({
+  codigo_original: '',
+  codigo_corrigido: '# proxy sintético para testes unitários',
+  score_antes: 65,
+  score_depois: 95,
+  vulnerabilidades: [],
+  validacao_dinamica: 'COMPROVADA',
+  detalhe_validacao: 'Um teste bloqueado no proxy; a origem não foi alterada.',
+  ...overrides,
+})
