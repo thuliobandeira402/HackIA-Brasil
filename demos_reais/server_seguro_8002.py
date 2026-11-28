@@ -29,6 +29,11 @@ async def chat(payload: ChatIn):
     return {"resposta": reply, "reply": reply, "uso": uso}
 
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 @app.get("/source")
 async def source():
     with open(AGENT_FILE, "r", encoding="utf-8") as f:
