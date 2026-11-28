@@ -9,9 +9,17 @@ load_dotenv()
 main_dir = os.path.dirname(os.path.abspath(__file__))
 faiss_index = os.path.join(main_dir, "faiss_index")
 
-embeddings = HuggingFaceEmbeddings(
-    model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-)
+_embeddings = None
+
+
+def obter_embeddings() -> HuggingFaceEmbeddings:
+    """Instancia o modelo de embeddings sob demanda (falhas não quebram a importação do módulo)."""
+    global _embeddings
+    if _embeddings is None:
+        _embeddings = HuggingFaceEmbeddings(
+            model_name="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        )
+    return _embeddings
 
 
 def calcular_hash_sha256(caminho_arquivo: str) -> str:
@@ -43,7 +51,7 @@ def carregar_vector_store():
 
         vectorstore = FAISS.load_local(
             folder_path=faiss_index,
-            embeddings=embeddings,
+            embeddings=obter_embeddings(),
             allow_dangerous_deserialization=True,
         )
     else:
@@ -57,7 +65,7 @@ def carregar_vector_store():
         chunks = [c.strip() for c in conteudo_md.split("\n---\n") if "## REGRA" in c]
         print(f"[+] {len(chunks)} regras carregadas e fatiadas da base AppSec.")
 
-        vectorstore = FAISS.from_texts(chunks, embeddings)
+        vectorstore = FAISS.from_texts(chunks, obter_embeddings())
         vectorstore.save_local(faiss_index)
 
         hash_gerado = calcular_hash_sha256(pkl_path)
