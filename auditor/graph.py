@@ -1,6 +1,7 @@
 """Pipeline LangGraph: SAST -> RedTeam -> Patcher -> VerifyBlock -> Entregáveis."""
 
 import operator
+import re
 import time
 from typing import Annotated, Any, Dict, List, Optional, TypedDict
 
@@ -49,6 +50,14 @@ class _ListaVulnLLM(BaseModel):
 
 def _numerar(codigo: str) -> str:
     return "\n".join(f"{i:4d}| {linha}" for i, linha in enumerate(codigo.splitlines(), 1))
+
+
+def _trecho_intacto(trecho: str, codigo: str) -> bool:
+    """True se todas as linhas significativas do trecho vulnerável continuam no código."""
+    normal = re.sub(r"\s+", " ", codigo)
+    linhas = [re.sub(r"\s+", " ", re.sub(r"^L\d+:\s*", "", l).strip()) for l in trecho.splitlines()]
+    linhas = [l for l in linhas if len(l) >= 12]
+    return bool(linhas) and all(l in normal for l in linhas)
 
 
 def construir_grafo(retriever: Any):
@@ -230,7 +239,7 @@ def construir_grafo(retriever: Any):
             restantes = tools.sast_heuristico(corrigido)
             ids_heuristicos = {v["rule_id"] for v in tools.sast_heuristico(estado["codigo_original"])}
             restantes += [v for v in vulns if v["rule_id"] not in ids_heuristicos
-                          and tools.trecho_existe_no_codigo(v["trecho_vulneravel"], corrigido)]
+                          and _trecho_intacto(v["trecho_vulneravel"], corrigido)]
             ativas = sum(1 for e in evidencias if e["exploracao_confirmada"] and e.get("bloqueado_apos_patch") is not True)
             score_final = tools.calcular_score(restantes, ativas)
         else:
