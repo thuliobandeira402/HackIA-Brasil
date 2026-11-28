@@ -79,7 +79,13 @@ def gerar_relatorio_pdf_base64(resultado: Dict[str, Any], alvo: str) -> str:
         pdf.cell(60, 9, _txt(f"{score}/100 - risco {risco}"), fill=True, new_x=XPos.LMARGIN, new_y=YPos.NEXT, align="C")
         pdf.set_text_color(0, 0, 0)
         pdf.ln(1)
-    status_patch = "validado (ataques bloqueados)" if resultado.get("patch_validado") else "NÃO validado"
+    evid = resultado.get("evidencias_redteam", [])
+    if not resultado.get("patch_validado"):
+        status_patch = "NÃO validado"
+    elif evid and all(e.get("bloqueado_apos_patch") is True for e in evid):
+        status_patch = "validado (ataques bloqueados)"
+    else:
+        status_patch = "validado apenas estaticamente (ataques não reexecutados)"
     _paragrafo(pdf, f"Patch {status_patch} após {resultado.get('tentativas_patch', 0)} tentativa(s).", 10, "I")
 
     vulns: List[Dict[str, Any]] = resultado.get("vulnerabilidades", [])

@@ -178,7 +178,7 @@ function renderizarResultado(r) {
   const meta = $("#result-meta");
   meta.replaceChildren(
     el("div", {}, `Modo: ${r.modo_execucao} • Duração: ${r.duracao_segundos}s`),
-    el("div", {}, `Patch ${r.patch_validado ? "validado ✔" : "NÃO validado ✘"} • Tentativas: ${r.tentativas_patch}`),
+    el("div", {}, `Patch ${statusPatch(r)} • Tentativas: ${r.tentativas_patch}`),
     el("div", {}, `Regras RAG: ${r.regras_rag_consultadas.join(" | ")}`)
   );
   $("#avisos").replaceChildren(...r.avisos.map((a) => el("li", {}, a)));
@@ -225,6 +225,13 @@ function renderizarResultado(r) {
 }
 
 const MAX_CELULAS_DIFF = 4_000_000;
+
+function statusPatch(r) {
+  if (!r.patch_validado) return "NÃO validado ✘";
+  const ev = r.evidencias_redteam;
+  return ev.length && ev.every((e) => e.bloqueado_apos_patch === true)
+    ? "validado ✔ (ataques bloqueados)" : "validado apenas estaticamente (ataques não reexecutados)";
+}
 
 function diffLinhas(a, b) {
   let ini = 0, fimA = a.length, fimB = b.length;
