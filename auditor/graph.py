@@ -228,6 +228,9 @@ def construir_grafo(retriever: Any):
         corrigido = estado.get("codigo_corrigido") or estado["codigo_original"]
         if estado.get("patch_valido"):
             restantes = tools.sast_heuristico(corrigido)
+            ids_heuristicos = {v["rule_id"] for v in tools.sast_heuristico(estado["codigo_original"])}
+            restantes += [v for v in vulns if v["rule_id"] not in ids_heuristicos
+                          and tools.trecho_existe_no_codigo(v["trecho_vulneravel"], corrigido)]
             ativas = sum(1 for e in evidencias if e["exploracao_confirmada"] and e.get("bloqueado_apos_patch") is not True)
             score_final = tools.calcular_score(restantes, ativas)
         else:
