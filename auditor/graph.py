@@ -167,7 +167,7 @@ def construir_grafo(retriever: Any):
                 avisos.append(f"Patcher via LLM indisponível ({type(exc).__name__}); tentando template determinístico.")
 
         template = tools.patch_template_triagem()
-        if template and "def responder_triagem" in codigo:
+        if template and all(marca in codigo for marca in ("def responder_triagem", "TriagemBot", "pacientes.csv")):
             avisos.append("Patch gerado a partir do template blindado (modo offline).")
             return {"codigo_corrigido": template, "patch_valido": True, "erro_patch": None,
                     "tentativas_patch": tentativa, "sem_retry": True, "avisos": avisos}
